@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Le Bouclier des Lumières</title>
+
+  <!-- Tailwind CSS via CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Merriweather:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root{
+      --yellow-600: #D97706;
+      --yellow-500: #F59E0B;
+      --bg-alpha: rgba(17,24,39,0.85);
+    }
+
+    /* Polices */
+    body { font-family: 'Merriweather', serif; }
+
+    .font-ui { font-family: 'Inter', sans-serif; }
+    .font-title { font-family: 'Merriweather', serif; font-weight:700; }
+
+    /* Fond principal : grotte sombre */
+    body {
+      background-image: url('https://images.unsplash.com/photo-1543708609-b42d760a08d6?auto=format&fit=crop&w=1600&q=80');
+      background-size: cover;
+      background-position: center;
+      background-attachment: fixed;
+      color: #e6e6e6;
+      min-height: 100vh;
+    }
+
+    /* Conteneur principal du jeu */
+    #game-container{
+      position: relative;
+      z-index: 20;
+      overflow: hidden;
+    }
+
+    /* vignette progressive (ambiance tombe) */
+    #game-container::before{
+      content:'';
+      position:absolute;
+      inset:0;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0) 0%, rgba(0,0,0,0.65) 65%, rgba(0,0,0,0.9) 100%);
+      pointer-events:none;
+      z-index: 15;
+    }
+
+    /* Styles d'état (lueurs) */
+    .page-style-dark { box-shadow: 0 0 25px 8px rgba(10,10,10,0.6); }
+    .page-style-red-glow { box-shadow: 0 0 45px 18px rgba(220, 38, 38, 0.35); }
+    .page-style-golden-glow { box-shadow: 0 0 45px 18px rgba(217, 119, 6, 0.28); }
+    .page-style-victory { box-shadow: 0 0 80px 38px rgba(250, 204, 21, 0.55); }
+
+    /* Threat backgrounds (semi-réalistes) */
+    .threat-bg {
+      position: absolute;
+      inset: 0;
+      background-size: cover;
+      background-position: center;
+      opacity: 0;
+      transition: opacity 700ms ease-in-out, transform 700ms ease;
+      z-index: 5;
+      filter: grayscale(20%) contrast(85%) brightness(70%);
+      transform: scale(1.06);
+      mask-image: radial-gradient(ellipse at center, black 20%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse at center, black 20%, transparent 80%);
+    }
+    /* visible selon data-threat */
+    #game-container[data-threat="gauche"] #threat-bg-gauche { opacity: 0.86; transform: scale(1); }
+    #game-container[data-threat="haut"]  #threat-bg-haut  { opacity: 0.86; transform: scale(1); }
+    #game-container[data-threat="droite"]#threat-bg-droite{ opacity: 0.86; transform: scale(1); }
+    #game-container[data-threat="bas"]   #threat-bg-bas   { opacity: 0.86; transform: scale(1); }
+
+    /* page content layering */
+    #page-content { position: relative; z-index: 20; transition: opacity 300ms ease; }
+
+    /* bouton style (réutilisable) */
+    .btn-ghost {
+      background: transparent;
+      border-width: 2px;
+      border-color: rgba(217,119,6,0.9);
+      color: rgba(249, 115, 22, 1);
+    }
+    .btn-ghost:hover {
+      background: rgba(217,119,6,0.95);
+      color: #071013;
+    }
+
+    /* petites animations */
+    .fade-in-up { transform: translateY(8px); opacity: 0; animation: fadeInUp 380ms forwards ease-out; }
+    @keyframes fadeInUp { to { transform: translateY(0); opacity: 1; } }
+
+    /* responsive tweaks for icon size */
+    .page-icon svg { width: 54px; height: 54px; }
+
+    /* grid for four buttons */
+    .choices-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: .75rem; }
+
+    /* small screens */
+    @media (max-width: 640px){
+      .page-icon svg { width: 44px; height: 44px; }
+      .font-title { font-size: 1.4rem; }
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-6">
+
+  <!-- SVG symbols (icons) -->
+  <svg style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- PRIÈRE -->
+      <symbol id="icon-priere" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 2.5c.7 0 1.3.4 1.6 1L18 11h-3v9H9v-9H6l4.4-7.5c.3-.6.9-1 1.6-1z"/>
+      </symbol>
+
+      <!-- AUMÔNE -->
+      <symbol id="icon-aumone" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M3 12c0-4.97 4.03-9 9-9s9 4.03 9 9-4.03 9-9 9S3 16.97 3 12zm9-6a6 6 0 100 12 6 6 0 000-12z"/>
+        <path fill="currentColor" d="M8.5 11.5h7v1h-7z"/>
+      </symbol>
+
+      <!-- JEÛNE -->
+      <symbol id="icon-jeune" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 2a9 9 0 100 18 9 9 0 000-18zm0 2a7 7 0 110 14A7 7 0 0112 4z"/>
+        <path fill="currentColor" d="M12 6.5v7l4 2.5"/>
+      </symbol>
+
+      <!-- DHIKR -->
+      <symbol id="icon-dhikr" viewBox="0 0 24 24">
+        <path fill="currentColor" d="M12 2C8.1 2 5 5.1 5 9c0 4.4 3.6 7.9 8 11 4.4-3.1 8-6.6 8-11 0-3.9-3.1-7-7-7z"/>
+        <circle cx="12" cy="9" r="2" fill="currentColor"/>
+      </symbol>
+    </defs>
+  </svg>
+
+  <!-- Conteneur principal du jeu -->
+  <div id="game-container" class="relative w-full max-w-3xl bg-gray-900 bg-opacity-80 rounded-2xl p-6 md:p-10 transition-all duration-500 ease-in-out page-style-dark">
+    <!-- Threat background images (Option B: semi-réalistes — tu peux remplacer les URLs si tu veux préciser d'autres images) -->
+    <div id="threat-bg-gauche" class="threat-bg" style="background-image: url('https://images.pexels.com/photos/1728160/pexels-photo-1728160.jpeg?auto=compress&cs=tinysrgb&w=1600'); background-position:left center;"></div>
+    <div id="threat-bg-haut"   class="threat-bg" style="background-image: url('https://images.unsplash.com/photo-1563236701-a3f596b6e8a0?auto=format&fit=crop&w=1600&q=80'); background-position:top center;"></div>
+    <div id="threat-bg-droite" class="threat-bg" style="background-image: url('https://images.unsplash.com/photo-1518022018874-f2a89c3f5b0d?auto=format&fit=crop&w=1600&q=80'); background-position:right center;"></div>
+    <div id="threat-bg-bas"    class="threat-bg" style="background-image: url('https://images.unsplash.com/photo-1519074003022-bda52b09a567?auto=format&fit=crop&w=1600&q=80'); background-position:bottom center;"></div>
+
+    <!-- Content -->
+    <div id="page-content" class="relative z-20"></div>
+  </div>
+
+  <script>
+    /**************************************************************************
+     * Single File SPA "Le Bouclier des Lumières"
+     * Pages data (textes strictement conformes au prompt)
+     **************************************************************************/
+
+    const pages = {
+      1: {
+        id:1,
+        visualStyle: 'page-style-dark',
+        icon: 'priere',
+        title: 'LE BOUCLIER DES LUMIÈRES',
+        subTitle: 'La Veillée Solitaire',
+        text: `Abou Sa'id rapporta que le Messager de Dieu (SAWS) avait dit : « Soixante-dix dragons recevront le pouvoir sur un infidèle dans sa tombe, et le mordront et le piqueront jusqu'à ce que l'Heure dernière arrive. Si l'un de ces dragons soufflait sur la terre, il n'y pousserait plus aucune verdure. » (Rapporté par Tirmidhi)<br><br>Votre tombe est votre première demeure. Des épreuves surgiront de chaque côté. Seules vos bonnes actions peuvent vous protéger.`,
+        buttons: [
+          { text: '[COMMENCER]', targetPageId: 2 }
+        ]
+      },
+
+      2: {
+        id:2,
+        visualStyle: 'page-style-dark',
+        threat: 'gauche',
+        icon:'aumone',
+        title:'Une épreuve s\'approche...',
+        text: 'Un sifflement glacial se fait entendre à votre <strong>GAUCHE</strong>. Le Serpent de l\'Avarice, né des biens que vous avez retenus, glisse vers vous.',
+        question: 'Quelle action utilisez-vous ?',
+        buttons: [
+          { text: '[PRIÈRE]', targetPageId: 3 },
+          { text: '[JEÛNE]', targetPageId: 3 },
+          { text: '[AUMÔNE]', targetPageId: 4 },
+          { text: '[DHIKR]', targetPageId: 3 }
+        ]
+      },
+
+      3: {
+        id:3,
+        visualStyle: 'page-style-red-glow',
+        icon: 'priere',
+        title: 'ÉCHEC !',
+        text: 'Faux ! Votre action est pieuse, mais ce n\'est pas l\'Aumône (Sadaqah) qui repousse le mal de la gauche. Le serpent se love, prêt à frapper. La tombe se resserre !',
+        buttons: [
+          { text: '[VITE ! RÉESSAYER]', targetPageId: 2 }
+        ]
+      },
+
+      4: {
+        id:4,
+        visualStyle: 'page-style-golden-glow',
+        icon: 'aumone',
+        title: 'SUCCÈS !',
+        text: 'Votre Aumône (Sadaqah) se dresse comme un bouclier éclatant ! Le serpent, incapable de supporter cette générosité, se dissout dans l\'ombre. La paix revient... pour l\'instant.',
+        buttons: [
+          { text: '[CONTINUER]', targetPageId: 5 }
+        ]
+      },
+
+      5: {
+        id:5,
+        visualStyle: 'page-style-dark',
+        threat: 'haut',
+        icon: 'priere',
+        title: 'Le Tanin de l\'Orgueil',
+        text: 'Un grondement sourd fait trembler la terre. Des yeux ardents s\'ouvrent au-dessus de votre <strong>TÊTE</strong>. Le Tanin, incarnation de l\'orgueil et des prières manquées, fond sur vous.',
+        question: 'Quelle action utilisez-vous ?',
+        buttons: [
+          { text: '[PRIÈRE]', targetPageId: 7 },
+          { text: '[JEÛNE]', targetPageId: 6 },
+          { text: '[AUMÔNE]', targetPageId: 6 },
+          { text: '[DHIKR]', targetPageId: 6 }
+        ]
+      },
+
+      6: {
+        id:6,
+        visualStyle: 'page-style-red-glow',
+        icon: 'jeune',
+        title: 'ÉCHEC !',
+        text: 'Faux ! Le Tanin de l\'Orgueil ne peut être repoussé que par la Prière (Salat). L\'épreuve est trop grande, la peur vous submerge.',
+        buttons: [
+          { text: '[RÉESSAYER]', targetPageId: 5 }
+        ]
+      },
+
+      7: {
+        id:7,
+        visualStyle: 'page-style-golden-glow',
+        icon: 'priere',
+        title: 'SUCCÈS !',
+        text: 'Votre Prière (Salat) s\'élève comme une colonne de lumière pure, frappant le Tanin en plein cœur. Il rugit et se désintègre. L\'épreuve est vaincue.',
+        buttons: [
+          { text: '[CONTINUER]', targetPageId: 8 }
+        ]
+      },
+
+      8: {
+        id:8,
+        visualStyle: 'page-style-dark',
+        threat: 'droite',
+        icon: 'jeune',
+        title: 'L\'épreuve de la Patience',
+        text: 'Une menace surgit à votre <strong>DROITE</strong>. Le Serpent de la Colère et de l\'Impatience, né des jours où vous n\'avez pas retenu votre langue, s\'agite.',
+        question: 'Quelle action utilisez-vous ?',
+        buttons: [
+          { text: '[PRIÈRE]', targetPageId: 9 },
+          { text: '[JEÛNE]', targetPageId: 10 },
+          { text: '[AUMÔNE]', targetPageId: 9 },
+          { text: '[DHIKR]', targetPageId: 9 }
+        ]
+      },
+
+      9: {
+        id:9,
+        visualStyle: 'page-style-red-glow',
+        icon: 'priere',
+        title: 'ÉCHEC !',
+        text: 'Faux ! Seul le bouclier du Jeûne (Siyam) peut contenir la colère. Le serpent frappe et la tombe vibre de douleur.',
+        buttons: [
+          { text: '[RÉESSAYER]', targetPageId: 8 }
+        ]
+      },
+
+      10: {
+        id:10,
+        visualStyle: 'page-style-golden-glow',
+        icon: 'jeune',
+        title: 'SUCCÈS !',
+        text: 'Votre Jeûne (Siyam) se matérialise en un bouclier de patience impénétrable. Le serpent de la colère s\'y brise et disparaît. Le calme est restauré.',
+        buttons: [
+          { text: '[CONTINUER]', targetPageId: 11 }
+        ]
+      },
+
+      11: {
+        id:11,
+        visualStyle: 'page-style-dark',
+        threat: 'bas',
+        icon: 'dhikr',
+        title: 'L\'Entrave des Pas',
+        text: 'Une force obscure émerge à vos <strong>PIEDS</strong>. Ce sont les pas que vous n\'avez pas faits vers le bien (mosquée, parents) et ceux que vous avez faits vers le mal.',
+        question: 'Quelle action utilisez-vous ?',
+        buttons: [
+          { text: '[PRIÈRE]', targetPageId: 12 },
+          { text: '[JEÛNE]', targetPageId: 12 },
+          { text: '[AUMÔNE]', targetPageId: 12 },
+          { text: '[DHIKR]', targetPageId: 13 }
+        ]
+      },
+
+      12: {
+        id:12,
+        visualStyle: 'page-style-red-glow',
+        icon: 'aumone',
+        title: 'ÉCHEC !',
+        text: 'Faux ! Ces chaînes ne peuvent être brisées que par le Dhikr (Rappel d\'Allah) et les actions pieuses que vous avez accomplies en marchant. Les entraves se resserrent.',
+        buttons: [
+          { text: '[RÉESSAYER]', targetPageId: 11 }
+        ]
+      },
+
+      13: {
+        id:13,
+        visualStyle: 'page-style-golden-glow',
+        icon: 'dhikr',
+        title: 'SUCCÈS !',
+        text: 'Votre Dhikr (Rappel d\'Allah) et le souvenir de vos pas vers le bien brisent les chaînes. Vos pieds sont libérés. L\'épreuve est terminée.',
+        buttons: [
+          { text: '[TERMINER L\'ÉPREUVE]', targetPageId: 14 }
+        ]
+      },
+
+      14: {
+        id:14,
+        visualStyle: 'page-style-victory',
+        icon: '',
+        title: 'VICTOIRE !',
+        text: 'Vos actions ont repoussé les épreuves. Les ténèbres se sont dissipées. La tombe s\'élargit et s\'illumine, devenant un jardin parmi les jardins du Paradis. La paix est sur vous jusqu\'au Jour du Jugement.',
+        buttons: [
+          { text: '[RECOMMENCER]', targetPageId: 1 }
+        ]
+      }
+    };
+
+    /**************************************************************************
+     * Core SPA rendering
+     **************************************************************************/
+    const gameContainer = document.getElementById('game-container');
+    const pageContent = document.getElementById('page-content');
+    let currentPageId = 1;
+
+    // utility: remove any page-style-* classes
+    function clearPageStyleClasses(){
+      const classes = Array.from(gameContainer.classList);
+      classes.forEach(c=>{
+        if(/^page-style-/.test(c)) gameContainer.classList.remove(c);
+      });
+    }
+
+    function renderPage(pageId){
+      const page = pages[pageId];
+      if(!page) return;
+      currentPageId = pageId;
+
+      // 1) visual style (lueurs)
+      clearPageStyleClasses();
+      if(page.visualStyle) gameContainer.classList.add(page.visualStyle);
+      else gameContainer.classList.add('page-style-dark');
+
+      // 2) threat backgrounds
+      if(page.threat){
+        gameContainer.dataset.threat = page.threat;
+      } else {
+        // clear
+        gameContainer.dataset.threat = '';
+      }
+
+      // 3) build HTML
+      pageContent.style.opacity = 0;
+
+      setTimeout(()=>{
+        let html = `<div class="fade-in-up text-center">`;
+
+        // icon (if any)
+        if(page.icon){
+          html += `<div class="page-icon mx-auto mb-4 opacity-90"><svg viewBox="0 0 24 24" class="inline-block text-yellow-500"><use href="#icon-${page.icon}" xlink:href="#icon-${page.icon}" fill="currentColor"></use></svg></div>`;
+        }
+
+        // title
+        if(page.title){
+          html += `<h1 class="font-title text-3xl md:text-4xl text-yellow-500 mb-2">${page.title}</h1>`;
+        }
+        if(page.subTitle){
+          html += `<h2 class="font-ui text-lg text-gray-300 mb-4">${page.subTitle}</h2>`;
+        }
+
+        // text
+        if(page.text){
+          const blockClass = (page.id === 1) ? 'bg-black bg-opacity-30 p-6 rounded-lg border border-yellow-800 shadow-inner' : '';
+          html += `<div class="${blockClass} max-w-xl mx-auto text-lg text-gray-200 leading-relaxed mb-6"><p>${page.text.replace(/<br\s*\/?>/g, '</p><p class="mt-4">')}</p></div>`;
+        }
+
+        // question
+        if(page.question){
+          html += `<p class="font-ui text-xl text-yellow-400 mb-6">${page.question}</p>`;
+        }
+
+        // buttons
+        if(page.buttons && page.buttons.length>0){
+          // grid for 4 buttons
+          if(page.buttons.length === 4){
+            html += `<div class="choices-grid max-w-md mx-auto mb-2">`;
+            page.buttons.forEach(btn=>{
+              html += `<button onclick="renderPage(${btn.targetPageId})" aria-label="${btn.text}" class="font-ui btn-ghost w-full text-lg font-semibold rounded-lg px-5 py-3 transition-all duration-250 focus:outline-none focus:ring-2 focus:ring-yellow-500">${btn.text}</button>`;
+            });
+            html += `</div>`;
+          } else {
+            html += `<div class="flex flex-col items-center space-y-4 w-full max-w-md mx-auto mb-2">`;
+            page.buttons.forEach(btn=>{
+              html += `<button onclick="renderPage(${btn.targetPageId})" aria-label="${btn.text}" class="font-ui btn-ghost w-full text-lg font-semibold rounded-lg px-6 py-3 transition-all duration-250 focus:outline-none focus:ring-2 focus:ring-yellow-500">${btn.text}</button>`;
+            });
+            html += `</div>`;
+          }
+        }
+
+        html += `</div>`;
+
+        pageContent.innerHTML = html;
+        pageContent.style.opacity = 1;
+      }, 120);
+    }
+
+    // Start
+    document.addEventListener('DOMContentLoaded', ()=>{
+      renderPage(1);
+    });
+
+    // Optional: keyboard navigation for debug / accessibility
+    document.addEventListener('keydown', (e)=>{
+      if(e.key === 'r' && currentPageId !== 1){ // press 'r' to restart quickly
+        renderPage(1);
+      }
+    });
+  </script>
+</body>
+</html>
